@@ -1,0 +1,27 @@
+{
+  "name": "synclingo",
+  "version": "0.8.9",
+  "private": true,
+  "license": "MIT",
+  "description": "Release-aware multilingual subtitle translation for Stremio",
+  "main": "addon.js",
+  "scripts": {
+    "start": "node addon.js",
+    "admin:password": "node admin-password.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "express": "^4.22.3",
+    "stremio-addon-sdk": "1.6.10"
+  },
+  "overrides": {
+    "router": {
+      "path-to-regexp": "0.1.13"
+    },
+    "tmp": "0.2.7"
+  }
+}

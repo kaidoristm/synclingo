@@ -1,0 +1,22 @@
+[Unit]
+Description=SyncLingo subtitle addon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=synclingo
+Group=synclingo
+WorkingDirectory=/opt/synclingo
+EnvironmentFile=-/etc/synclingo/synclingo.env
+ExecStart=/usr/bin/node /opt/synclingo/addon.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/synclingo
+
+[Install]
+WantedBy=multi-user.target

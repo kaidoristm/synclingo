@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="SyncLingo privacy information">
+    <title>SyncLingo · Privacy</title>
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="stylesheet" href="/styles.css?v=0.8.9">
+    <script src="/privacy.js?v=0.8.9" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" data-configuration-back href="/configure" aria-label="Back to SyncLingo configuration">
+            <span class="brand-mark"><img src="/icon.png" alt=""></span>
+            <span><strong>SyncLingo</strong><small>Privacy</small></span>
+        </a>
+    </header>
+    <main class="page-shell policy-shell">
+        <article class="panel policy-card">
+            <div class="eyebrow">Privacy and retention</div>
+            <h1>Your configuration stays private.</h1>
+            <p>Your private configuration URL is a bearer secret. Anyone with that URL can view, use or delete the saved configuration, so do not share it publicly.</p>
+
+            <h2>What SyncLingo stores</h2>
+            <p>SyncLingo stores your selected settings and encrypted provider credentials. It may also cache translated subtitles, stream release information, video hashes and matching metadata needed to find synchronized subtitles.</p>
+
+            <h2>External services</h2>
+            <p>The selected subtitle text is sent to Google Gemini for translation. Searches may be sent to OpenSubtitles and optional subtitle providers you configure. Their own privacy policies and terms apply.</p>
+
+            <h2>Retention</h2>
+            <p>Default retention is 365 days after the last configuration use and 30 days after the last translated-subtitle use. The server operator may configure different limits and should disclose them.</p>
+
+            <h2>Deletion</h2>
+            <p>Open your private configuration URL and choose <strong>Delete configuration</strong>. This revokes its manifest and prevents future use. Shared cache data may remain until normal cache expiry.</p>
+
+            <a class="secondary-button policy-back" data-configuration-back href="/configure">Back to configuration</a>
+        </article>
+    </main>
+</body>
+</html>

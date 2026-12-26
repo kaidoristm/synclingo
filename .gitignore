@@ -1,0 +1,16 @@
+node_modules/
+cache/
+.env
+.env.*
+!.env.example
+*.log
+*.har
+**/_conversation.txt
+**/.admin-account.json
+**/.server-settings.enc
+**/.translation-url-secret
+*.json.enc
+synclingo-configurations*.json
+coverage/
+.DS_Store
+Thumbs.db

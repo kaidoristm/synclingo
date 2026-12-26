@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Configure SyncLingo for Stremio">
+    <title>SyncLingo · Configure</title>
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="stylesheet" href="/styles.css?v=0.8.9">
+    <script src="/app.js?v=0.8.9" defer></script>
+</head>
+<body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="topbar">
+        <a class="brand" href="/configure" aria-label="SyncLingo configuration home">
+            <span class="brand-mark"><img src="/icon.png" alt=""></span>
+            <span>
+                <strong>SyncLingo</strong>
+                <small>for Stremio</small>
+            </span>
+        </a>
+        <div class="topbar-actions">
+            <a class="support-link" href="https://ko-fi.com/kaidor" target="_blank" rel="noopener noreferrer" aria-label="Support SyncLingo on Ko-fi">
+                <span class="support-icon" aria-hidden="true">♥</span>
+                <span class="support-link-label">Support SyncLingo</span>
+            </a>
+            <div class="top-status"><span class="status-dot"></span> Private configuration</div>
+        </div>
+    </header>
+
+    <main class="page-shell">
+        <section class="hero">
+            <div class="eyebrow">Translate less. Match better.</div>
+            <h1>Your subtitles,<br><span>in your language.</span></h1>
+            <p>Choose a target language, optionally add your Gemini key, and install a private configuration in Stremio. Subtitle timing is preserved from the best-matching source.</p>
+            <div class="hero-pills">
+                <span>Hash-aware</span>
+                <span>Release matching</span>
+                <span>Encrypted keys</span>
+            </div>
+        </section>
+
+        <div id="editNotice" class="edit-notice hidden" role="status">
+            <span>Editing an existing setup</span>
+            Saving creates a new private installation URL, so your current addon keeps working unchanged.
+        </div>
+
+        <div class="workspace">
+            <nav class="step-nav" aria-label="Configuration sections">
+                <a href="#language" class="active"><span>01</span> Language</a>
+                <a href="#translation"><span>02</span> Translation AI</a>
+                <a href="#providers"><span>03</span> Subtitle sources</a>
+                <a href="#matching"><span>04</span> Matching</a>
+                <a href="#advanced"><span>05</span> Advanced</a>
+            </nav>
+
+            <form id="configurationForm" class="config-form" novalidate>
+                <section id="language" class="panel form-section">
+                    <div class="section-heading">
+                        <span class="section-number">01</span>
+                        <div>
+                            <h2>Language</h2>
+                            <p>The subtitle shown in Stremio will use this target language.</p>
+                        </div>
+                    </div>
+
+                    <label class="field featured-field" for="targetLanguage">
+                        <span class="field-label">Translate subtitles to</span>
+                        <span class="select-wrap">
+                            <select id="targetLanguage" required aria-describedby="targetHelp"></select>
+                        </span>
+                        <small id="targetHelp">The addon selects the best-matching source subtitle before translation.</small>
+                    </label>
+
+                    <p class="automatic-source-note">
+                        All available source languages are searched automatically.
+                    </p>
+                </section>
+
+                <section id="translation" class="panel form-section">
+                    <div class="section-heading">
+                        <span class="section-number">02</span>
+                        <div>
+                            <h2>Translation AI</h2>
+                            <p>Gemini is required unless this server provides a shared key. Your personal key is encrypted on this addon server.</p>
+                        </div>
+                    </div>
+
+                    <div class="service-card required-card">
+                        <div class="service-head">
+                            <div class="service-icon gemini-icon">✦</div>
+                            <div>
+                                <div class="title-line"><h3>Google Gemini</h3><span class="badge required" data-key-state="geminiApiKey">Required</span></div>
+                                <p>Used only to translate the subtitle text. Timestamps never go to the model.</p>
+                            </div>
+                        </div>
+                        <p class="provider-server-note hidden" data-server-note="geminiApiKey">Provided by server</p>
+                        <label class="switch-label provider-own-key-toggle hidden">
+                            <input id="useOwn-geminiApiKey" data-use-own-key="geminiApiKey" type="checkbox">
+                            <span class="switch"></span><span>Use my own key</span>
+                        </label>
+                        <label class="field" data-key-field="geminiApiKey" for="geminiApiKey">
+                            <span class="field-label">Gemini API key</span>
+                            <span class="secret-input">
+                                <input id="geminiApiKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
+                                <button class="reveal-button" type="button" data-reveal="geminiApiKey" aria-label="Show or hide Gemini API key">Show</button>
+                            </span>
+                        </label>
+                        <div class="field-actions">
+                            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a free key ↗</a>
+                            <button id="testGemini" class="text-button" type="button">Test key</button>
+                            <span id="geminiTestResult" class="inline-feedback" aria-live="polite"></span>
+                        </div>
+
+                        <fieldset class="model-fieldset">
+                            <legend>Model fallback order</legend>
+                            <p>Models are tried from top to bottom when one is unavailable or rate-limited.</p>
+                            <div id="geminiModelList" class="model-list"></div>
+                        </fieldset>
+                    </div>
+                </section>
+
+                <section id="providers" class="panel form-section">
+                    <div class="section-heading">
+                        <span class="section-number">03</span>
+                        <div>
+                            <h2>Subtitle sources</h2>
+                            <p>Official V3 works without a key. Optional sources use a server key when available, otherwise you can add your own.</p>
+                        </div>
+                    </div>
+
+                    <div class="provider-grid">
+                        <article class="provider-card always-on">
+                            <div class="provider-top">
+                                <span class="provider-monogram">OS</span>
+                                <span class="provider-state on">Always on</span>
+                            </div>
+                            <h3>OpenSubtitles V3</h3>
+                            <p>Official Stremio addon results. This is the primary free subtitle source.</p>
+                            <span class="provider-note">No authentication required</span>
+                        </article>
+
+                        <article class="provider-card">
+                            <div class="provider-top">
+                                <span class="provider-monogram">OS+</span>
+                                <span class="provider-state" data-key-state="openSubtitlesApiKey">Optional</span>
+                            </div>
+                            <h3>OpenSubtitles metadata</h3>
+                            <p>Checks exact hashes and file metadata. The addon does not use its limited download endpoint.</p>
+                            <p class="provider-server-note hidden" data-server-note="openSubtitlesApiKey">Provided by server</p>
+                            <label class="switch-label provider-own-key-toggle hidden">
+                                <input id="useOwn-openSubtitlesApiKey" data-use-own-key="openSubtitlesApiKey" type="checkbox">
+                                <span class="switch"></span><span>Use my own key</span>
+                            </label>
+                            <label class="field compact" data-key-field="openSubtitlesApiKey" for="openSubtitlesApiKey">
+                                <span class="field-label">API key</span>
+                                <span class="secret-input">
+                                    <input id="openSubtitlesApiKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Leave empty to skip">
+                                    <button class="reveal-button" type="button" data-reveal="openSubtitlesApiKey">Show</button>
+                                </span>
+                            </label>
+                            <a class="provider-link" href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener noreferrer">OpenSubtitles API ↗</a>
+                        </article>
+
+                        <article class="provider-card">
+                            <div class="provider-top">
+                                <span class="provider-monogram">SCS</span>
+                                <span class="provider-state" data-key-state="scsManifestToken">Optional</span>
+                            </div>
+                            <h3>Community Subtitles</h3>
+                            <p>Adds community-curated subtitle results using a configured manifest token.</p>
+                            <p class="provider-server-note hidden" data-server-note="scsManifestToken">Provided by server</p>
+                            <label class="switch-label provider-own-key-toggle hidden">
+                                <input id="useOwn-scsManifestToken" data-use-own-key="scsManifestToken" type="checkbox">
+                                <span class="switch"></span><span>Use my own key</span>
+                            </label>
+                            <label class="field compact" data-key-field="scsManifestToken" for="scsManifestToken">
+                                <span class="field-label">Manifest token</span>
+                                <span class="secret-input">
+                                    <input id="scsManifestToken" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Leave empty to skip">
+                                    <button class="reveal-button" type="button" data-reveal="scsManifestToken">Show</button>
+                                </span>
+                            </label>
+                            <a class="provider-link" href="https://stremio-community-subtitles.top" target="_blank" rel="noopener noreferrer">Community Subtitles ↗</a>
+                        </article>
+
+                        <article class="provider-card">
+                            <div class="provider-top">
+                                <span class="provider-monogram">W</span>
+                                <span class="provider-state" data-key-state="wyzieApiKey">Optional</span>
+                            </div>
+                            <h3>Wyzie Subs</h3>
+                            <p>Additional IMDb and episode-based subtitle discovery.</p>
+                            <p class="provider-server-note hidden" data-server-note="wyzieApiKey">Provided by server</p>
+                            <label class="switch-label provider-own-key-toggle hidden">
+                                <input id="useOwn-wyzieApiKey" data-use-own-key="wyzieApiKey" type="checkbox">
+                                <span class="switch"></span><span>Use my own key</span>
+                            </label>
+                            <label class="field compact" data-key-field="wyzieApiKey" for="wyzieApiKey">
+                                <span class="field-label">API key</span>
+                                <span class="secret-input">
+                                    <input id="wyzieApiKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Leave empty to skip">
+                                    <button class="reveal-button" type="button" data-reveal="wyzieApiKey">Show</button>
+                                </span>
+                            </label>
+                            <a class="provider-link" href="https://store.wyzie.io/redeem" target="_blank" rel="noopener noreferrer">Get a Wyzie key ↗</a>
+                        </article>
+
+                        <article class="provider-card">
+                            <div class="provider-top">
+                                <span class="provider-monogram">DL</span>
+                                <span class="provider-state" data-key-state="subDlApiKey">Optional</span>
+                            </div>
+                            <h3>SubDL</h3>
+                            <p>Release and episode-based results, including ZIP subtitle archives.</p>
+                            <p class="provider-server-note hidden" data-server-note="subDlApiKey">Provided by server</p>
+                            <label class="switch-label provider-own-key-toggle hidden">
+                                <input id="useOwn-subDlApiKey" data-use-own-key="subDlApiKey" type="checkbox">
+                                <span class="switch"></span><span>Use my own key</span>
+                            </label>
+                            <label class="field compact" data-key-field="subDlApiKey" for="subDlApiKey">
+                                <span class="field-label">API key</span>
+                                <span class="secret-input">
+                                    <input id="subDlApiKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Leave empty to skip">
+                                    <button class="reveal-button" type="button" data-reveal="subDlApiKey">Show</button>
+                                </span>
+                            </label>
+                            <a class="provider-link" href="https://subdl.com" target="_blank" rel="noopener noreferrer">Visit SubDL ↗</a>
+                        </article>
+
+                        <article class="provider-card">
+                            <div class="provider-top">
+                                <span class="provider-monogram">SS</span>
+                                <span class="provider-state" data-key-state="subSourceApiKey">Optional</span>
+                            </div>
+                            <h3>SubSource</h3>
+                            <p>Another release-aware source for movies and series.</p>
+                            <p class="provider-server-note hidden" data-server-note="subSourceApiKey">Provided by server</p>
+                            <label class="switch-label provider-own-key-toggle hidden">
+                                <input id="useOwn-subSourceApiKey" data-use-own-key="subSourceApiKey" type="checkbox">
+                                <span class="switch"></span><span>Use my own key</span>
+                            </label>
+                            <label class="field compact" data-key-field="subSourceApiKey" for="subSourceApiKey">
+                                <span class="field-label">API key</span>
+                                <span class="secret-input">
+                                    <input id="subSourceApiKey" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Leave empty to skip">
+                                    <button class="reveal-button" type="button" data-reveal="subSourceApiKey">Show</button>
+                                </span>
+                            </label>
+                            <a class="provider-link" href="https://subsource.net" target="_blank" rel="noopener noreferrer">Visit SubSource ↗</a>
+                        </article>
+                    </div>
+
+                    <label class="setting-row warning-setting" for="enableV3Plus">
+                        <span>
+                            <strong>Experimental V3 Plus enrichment</strong>
+                            <small>Queries the unauthenticated community endpoint in language groups. Leave off unless you want to test it.</small>
+                        </span>
+                        <span class="switch-label icon-only">
+                            <input id="enableV3Plus" type="checkbox">
+                            <span class="switch" aria-hidden="true"></span>
+                        </span>
+                    </label>
+                </section>
+
+                <section id="matching" class="panel form-section">
+                    <div class="section-heading">
+                        <span class="section-number">04</span>
+                        <div>
+                            <h2>Matching and quality</h2>
+                            <p>Recommended defaults prioritize availability without treating uncertain signals as proof.</p>
+                        </div>
+                    </div>
+
+                    <div class="settings-list">
+                        <label class="setting-row" for="allowNoHashFallback">
+                            <span><strong>Work before Stremio provides a hash</strong><small>Use filename, release, episode and size evidence instead of waiting indefinitely.</small></span>
+                            <span class="switch-label icon-only"><input id="allowNoHashFallback" type="checkbox" checked><span class="switch"></span></span>
+                        </label>
+                        <label class="setting-row" for="allowUnconfirmedFallback">
+                            <span><strong>Fallback when a hash has no match</strong><small>Continue with the strongest release match when no subtitle confirms the supplied hash.</small></span>
+                            <span class="switch-label icon-only"><input id="allowUnconfirmedFallback" type="checkbox" checked><span class="switch"></span></span>
+                        </label>
+                        <label class="setting-row" for="preferEnglishSource">
+                            <span><strong>Prefer English within the same timing family</strong><small>Usually produces cleaner AI translation while preserving synchronization evidence.</small></span>
+                            <span class="switch-label icon-only"><input id="preferEnglishSource" type="checkbox" checked><span class="switch"></span></span>
+                        </label>
+                        <label class="setting-row" for="useSrtFormat">
+                            <span><strong>Use SRT subtitle formatting</strong><small>Disable this to use VTT instead. SRT is recommended for Android TV.</small></span>
+                            <span class="switch-label icon-only"><input id="useSrtFormat" type="checkbox" checked><span class="switch"></span></span>
+                        </label>
+                    </div>
+                </section>
+
+                <section id="advanced" class="panel form-section advanced-section">
+                    <details>
+                        <summary>
+                            <span class="section-number">05</span>
+                            <span><strong>Advanced</strong><small>Gemini batching, fingerprinting and network timeouts</small></span>
+                            <span class="summary-arrow">⌄</span>
+                        </summary>
+                        <div class="advanced-content">
+                            <div class="advanced-grid">
+                                <div class="field advanced-wide-field">
+                                    <div class="field-label-row">
+                                        <label class="field-label" for="translationInstructions">Translation instructions</label>
+                                        <button id="restoreTranslationInstructions" class="text-button" type="button">Restore default instructions</button>
+                                    </div>
+                                    <textarea id="translationInstructions" rows="13" maxlength="8000" spellcheck="true"></textarea>
+                                    <small>Controls wording, tone, names and proofreading. Use {targetLanguage} where the selected language name should appear. Shorter instructions use fewer Gemini input tokens.</small>
+                                </div>
+                                <label class="field" for="translationTargetInputTokens">
+                                    <span class="field-label">Token target per batch</span>
+                                    <input id="translationTargetInputTokens" type="number" min="1000" max="50000" step="500" value="10000">
+                                    <small>Batches split automatically when either this target or the cue ceiling is reached.</small>
+                                </label>
+                                <label class="field" for="translationMaxCuesPerBatch">
+                                    <span class="field-label">Cue ceiling per batch</span>
+                                    <input id="translationMaxCuesPerBatch" type="number" min="25" max="500" value="200">
+                                </label>
+                                <label class="field" for="hashGracePeriodSeconds">
+                                    <span class="field-label">Wait for video hash · seconds</span>
+                                    <input id="hashGracePeriodSeconds" type="number" min="0" max="60" value="15">
+                                    <small>Search starts immediately. Translation waits up to this long for a video hash. Set 0 to skip the wait.</small>
+                                </label>
+                                <label class="field" for="timingFingerprintCandidateLimit">
+                                    <span class="field-label">Candidates to fingerprint</span>
+                                    <input id="timingFingerprintCandidateLimit" type="number" min="2" max="20" value="8">
+                                </label>
+                                <label class="field" for="timingFingerprintDownloadConcurrency">
+                                    <span class="field-label">Fingerprint download concurrency</span>
+                                    <input id="timingFingerprintDownloadConcurrency" type="number" min="1" max="4" value="2">
+                                </label>
+                                <label class="field" for="optionalProviderTimeoutSeconds">
+                                    <span class="field-label">Provider timeout · seconds</span>
+                                    <input id="optionalProviderTimeoutSeconds" type="number" min="5" max="60" value="12">
+                                </label>
+                                <label class="field" for="subtitleDownloadTimeoutSeconds">
+                                    <span class="field-label">Subtitle download timeout · seconds</span>
+                                    <input id="subtitleDownloadTimeoutSeconds" type="number" min="5" max="60" value="20">
+                                </label>
+                                <label class="field" for="geminiBatchTimeoutSeconds">
+                                    <span class="field-label">Gemini batch timeout · seconds</span>
+                                    <input id="geminiBatchTimeoutSeconds" type="number" min="15" max="180" value="30">
+                                </label>
+                                <label class="field" for="geminiAllTimeoutSeconds">
+                                    <span class="field-label">Whole-subtitle timeout · seconds</span>
+                                    <input id="geminiAllTimeoutSeconds" type="number" min="30" max="600" value="180">
+                                </label>
+                            </div>
+                            <button id="resetDefaults" class="secondary-button" type="button">Restore recommended defaults</button>
+                        </div>
+                    </details>
+                </section>
+            </form>
+
+            <aside class="install-column">
+                <div class="install-card">
+                    <div class="install-kicker">Your addon</div>
+                    <h2>Ready when you are.</h2>
+                    <p>We’ll create a private configured manifest for your selected settings.</p>
+
+                    <dl class="summary-list">
+                        <div><dt>Target</dt><dd id="summaryTarget">English</dd></div>
+                        <div><dt>Sources</dt><dd id="summaryProviders">1 active</dd></div>
+                        <div><dt>Matching</dt><dd id="summaryMatching">Balanced</dd></div>
+                    </dl>
+
+                    <button id="createAddon" class="primary-button" type="submit" form="configurationForm">
+                        <span>Save</span><span aria-hidden="true">→</span>
+                    </button>
+                    <p class="privacy-note"><span>◆</span> Keys are encrypted at rest and providers without a server or personal key are skipped.</p>
+
+                    <div id="installResult" class="install-result hidden" aria-live="polite">
+                        <div class="success-mark">✓</div>
+                        <h3>Configuration created</h3>
+                        <p>Install this version in Stremio. Keep the configuration link if you want to edit it later.</p>
+                        <a id="installButton" class="stremio-button" href="#">Open in Stremio</a>
+                        <label class="manifest-field" for="manifestUrl">Manifest URL</label>
+                        <div class="copy-row">
+                            <input id="manifestUrl" readonly>
+                            <button id="copyManifest" type="button">Copy</button>
+                        </div>
+                        <a id="editConfigurationLink" class="edit-link" href="#">Edit this configuration</a>
+                        <button id="deleteConfiguration" class="danger-button" type="button">Delete configuration</button>
+                        <p class="delete-note">This revokes the manifest URL and cannot be undone.</p>
+                    </div>
+                    <div id="formError" class="form-error hidden" role="alert"></div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <footer><span>SyncLingo</span><span><a id="privacyLink" href="/privacy">Privacy</a> · <span id="versionLabel"></span></span></footer>
+</body>
+</html>

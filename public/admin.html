@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex,nofollow">
+    <title>SyncLingo · Server administration</title>
+    <link rel="icon" href="/admin/assets/icon.png" type="image/png">
+    <link rel="stylesheet" href="/admin/assets/styles.css?v=0.8.9">
+    <link rel="stylesheet" href="/admin/assets/admin.css?v=1">
+    <script src="/admin/assets/admin-app.js?v=1" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/admin"><span class="brand-mark"><img src="/admin/assets/icon.png" alt=""></span><span><strong>SyncLingo</strong><small>Server administration</small></span></a>
+        <div class="topbar-actions"><a class="admin-config-link" href="/configure">Addon configuration ↗</a><button id="logout" class="secondary-button hidden" type="button">Sign out</button></div>
+    </header>
+    <div class="admin-statusbar"><div class="page-shell"><p id="adminMessage" class="admin-message" role="status" aria-live="polite">Connecting to your server…</p></div></div>
+    <main class="page-shell admin-shell">
+        <div class="admin-intro"><div class="eyebrow">Your server, your settings</div><h1>Make yourself at home.</h1><p>Manage hosting, shared subtitle sources and the defaults for new installations.</p></div>
+        <section id="authPanel" class="panel admin-auth hidden">
+            <div class="section-heading"><span class="section-number">01</span><div><h2 id="authTitle">Admin sign-in</h2><p id="authHelp">Enter the server owner's admin password.</p></div></div>
+            <form id="authForm">
+                <label class="field"><span class="field-label">Admin password</span><input id="adminPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+                <label id="confirmPasswordField" class="field hidden"><span class="field-label">Confirm password</span><input id="confirmPassword" type="password" autocomplete="new-password" maxlength="128"></label>
+                <button id="authButton" class="primary-button" type="submit">Sign in <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="microcopy">Forgot the password? On the server, stop SyncLingo and run <code>npm run admin:password</code>, then start it again.</p>
+        </section>
+        <div id="dashboard" class="hidden">
+            <div id="restartNotice" class="edit-notice hidden">Some settings are saved but need a manual restart. Only fields marked “Restart” require it; other changes are already active. Existing private addon configurations keep their own saved translation settings.</div>
+            <section class="admin-overview" aria-label="Server overview">
+                <div class="panel admin-stat"><small>Server</small><strong id="serverVersion">—</strong><span id="serverUptime">—</span></div>
+                <div class="panel admin-stat"><small>Private installations</small><strong id="configurationCount">—</strong><span id="configurationStorage">—</span></div>
+                <div class="panel admin-stat"><small>Translation cache</small><strong id="translationCount">—</strong><span id="translationStorage">—</span></div>
+                <div class="panel admin-stat"><small>Active translations</small><strong id="activeCount">—</strong><span id="memoryUsage">—</span></div>
+            </section>
+            <div class="admin-workspace">
+                <nav class="step-nav" aria-label="Admin sections"><a href="#hosting">01 · Hosting</a><a href="#translation">02 · Translation</a><a href="#providers">03 · Providers</a><a href="#storage">04 · Storage</a><a href="#limits">05 · Limits</a><a href="#diagnostics">06 · Diagnostics</a><a href="#adminSecurity">07 · Security</a></nav>
+                <div>
+                    <form id="serverSettingsForm" class="config-form">
+                        <div id="settingsSections" class="config-form"></div>
+                        <div class="admin-savebar"><p>Most changes apply immediately. Fields marked “Restart” require a server restart; fields marked “Environment” are managed through the server environment or .env file.</p><button id="saveSettings" class="primary-button" type="submit">Save server settings <span aria-hidden="true">→</span></button></div>
+                    </form>
+                    <section id="diagnostics" class="panel form-section admin-tools">
+                        <div class="section-heading"><span class="section-number">06</span><div><h2>Diagnostics &amp; backups</h2><p>Check connections and manage stored configurations.</p></div></div>
+                        <dl id="serverDetails" class="admin-details"></dl>
+                        <div class="admin-tool-row"><button id="refreshStatus" class="secondary-button" type="button">Refresh health</button><button id="testProviders" class="secondary-button" type="button">Check subtitle providers</button></div>
+                        <p id="providerResults" class="microcopy" role="status"></p>
+                        <div class="admin-tool-card"><h3>Retention cleanup</h3><p>Removes expired private configurations and expired or excess cached translations, using the settings currently active on the server. Active translations are protected.</p><label class="switch-label"><input id="confirmCleanup" type="checkbox"><span class="switch"></span> I understand expired configurations and cached files will be removed.</label><button id="cleanup" class="secondary-button" type="button">Run retention cleanup</button></div>
+                        <div class="admin-tool-card"><h3>Incomplete translations</h3><p>Removes stale unfinished translation progress files immediately. Completed subtitles and active translations are protected.</p><label class="switch-label"><input id="confirmIncompleteCleanup" type="checkbox"><span class="switch"></span> I understand unfinished translation progress will be removed.</label><button id="clearIncomplete" class="secondary-button" type="button">Clean incomplete translations</button></div>
+                        <div class="admin-tool-card"><h3>Encrypted configuration backup</h3><p>Downloads private installations without exposing their keys. Restore requires the same server encryption key. Keep a separate backup of the cache directory and any externally configured secret; this download does not contain the key, server settings or translated subtitles.</p><button id="downloadBackup" class="secondary-button" type="button">Download encrypted backup</button><label class="field admin-backup-field"><span class="field-label">Restore a backup (maximum 15 MB)</span><input id="backupFile" type="file" accept=".json,application/json"></label><label class="switch-label"><input id="confirmRestore" type="checkbox"><span class="switch"></span> Add missing installations and keep existing ones.</label><button id="restoreBackup" class="secondary-button" type="button">Restore configurations</button></div>
+                        <div class="admin-tool-card"><h3>Recent admin activity</h3><p>Session activity is kept in memory until the next restart. Translation logs remain in the server console.</p><ul id="adminEvents" class="admin-events"></ul></div>
+                    </section>
+                    <section id="adminSecurity" class="panel form-section admin-tools">
+                        <div class="section-heading"><span class="section-number">07</span><div><h2>Admin password</h2><p>Changing the password signs out other admin sessions.</p></div></div>
+                        <form id="passwordForm" class="config-form"><label class="field"><span class="field-label">Current password</span><input id="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><div class="advanced-grid"><label class="field"><span class="field-label">New password</span><input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label class="field"><span class="field-label">Confirm new password</span><input id="newPasswordConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label></div><button id="changePassword" class="secondary-button" type="submit">Change admin password</button></form>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+    <footer><span>SyncLingo · Server administration</span><a href="/configure">Open addon configuration</a></footer>
+</body>
+</html>
