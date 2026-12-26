@@ -5663,7 +5663,9 @@ webApp.use("/admin", createAdminRouter({
     languages: TARGET_LANGUAGES, storageStats: adminStorageStats, maintenance: runStorageMaintenance,
     clearIncomplete: clearIncompleteTranslations,
     exportConfigurations: exportAdminConfigurations, importConfigurations: importAdminConfigurations,
-    providerTest: adminProviderTest
+    providerTest: adminProviderTest,
+    // Print a one-time setup link only for the real server process, not tests.
+    announceSetup: require.main === module
 }));
 webApp.use((request, response, next) => {
     if (!REQUIRE_HTTPS || request.secure || request.path === "/health") {

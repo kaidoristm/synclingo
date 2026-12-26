@@ -9,7 +9,7 @@
     <link rel="icon" href="/admin/assets/icon.png" type="image/png">
     <link rel="stylesheet" href="/admin/assets/styles.css?v=0.8.10">
     <link rel="stylesheet" href="/admin/assets/admin.css?v=1">
-    <script src="/admin/assets/admin-app.js?v=1" defer></script>
+    <script src="/admin/assets/admin-app.js?v=2" defer></script>
 </head>
 <body>
     <header class="topbar">
@@ -26,7 +26,7 @@
                 <label id="confirmPasswordField" class="field hidden"><span class="field-label">Confirm password</span><input id="confirmPassword" type="password" autocomplete="new-password" maxlength="128"></label>
                 <button id="authButton" class="primary-button" type="submit">Sign in <span aria-hidden="true">→</span></button>
             </form>
-            <p class="microcopy">Forgot the password? On the server, stop SyncLingo and run <code>npm run admin:password</code>, then start it again.</p>
+            <p class="microcopy">Forgot the password? Run <code>npm run admin:reset</code> on the server and open the one-time link it prints.</p>
         </section>
         <div id="dashboard" class="hidden">
             <div id="restartNotice" class="edit-notice hidden">Some settings are saved but need a manual restart. Only fields marked “Restart” require it; other changes are already active. Existing private addon configurations keep their own saved translation settings.</div>

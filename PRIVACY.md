@@ -4,8 +4,10 @@
 
 The optional admin account uses a salted scrypt password hash. Admin sessions
 use HttpOnly cookies, expire after 30 idle minutes or two hours total, and are
-held in server memory. First setup is restricted to a direct localhost
-connection; remote administration requires HTTPS. Server preferences and shared
+held in server memory. First setup and password resets require a direct
+localhost connection or a one-time link from the server log or terminal, which
+expires after 60 minutes and is stored only as a hash; remote administration
+requires HTTPS. Server preferences and shared
 provider credentials are stored encrypted under the same persistent server key
 used for private configurations. Shared provider keys are resolved internally
 and are not returned in users' private configuration forms.

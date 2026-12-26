@@ -38,18 +38,32 @@ default. SyncLingo emits HSTS on requests recognized as HTTPS.
 
 ## Admin setup
 
-Open `/admin` directly on localhost before exposing the server and create an
-admin password. Remote setup is blocked, including through a localhost reverse
-proxy or tunnel. For a headless server, use SSH port forwarding or run
-`npm run admin:password` in its terminal. Stop the server before using the CLI.
-The localhost admin route remains available when `REQUIRE_HTTPS=true`.
+On first start without an admin account, SyncLingo writes a one-time setup link
+to its log (`journalctl -u synclingo`, `docker logs`, or the terminal). Open it
+over HTTPS, or on the server itself, within 60 minutes and choose the admin
+password. Without that link, remote setup is refused, including through a
+localhost reverse proxy or tunnel; only someone who can read the server log can
+claim the first account. The code is in the URL fragment (after `#`), so
+browsers never send it to the proxy or server logs. The server stores only a
+hash of it, and it works once.
+
+For a new link, or to replace a forgotten password, run `npm run admin:reset`
+on the server. With the provided systemd unit, run it as root
+(`cd /opt/synclingo && sudo npm run admin:reset`). It reads
+`/etc/synclingo/synclingo.env` automatically, uses the same storage as the
+service, and gives the files it writes to the service account. Pass
+`-- --env-file /path/to/file` for another settings file. SyncLingo can keep
+running: the new password applies immediately and older admin sessions are
+signed out. `npm run admin:password` does the same with a password typed in the
+terminal. The localhost admin route remains available when `REQUIRE_HTTPS=true`.
 
 Server settings saved in the admin page are encrypted in
 `cache/.server-settings.enc`. Runtime settings apply immediately; hosting
 fields marked **Restart** are applied after a restart. Explicit environment or
-`.env` values take priority and are marked as locked. Restrict remote admin
-access with `ADMIN_LOCAL_ONLY=true` if desired. Otherwise remote admin requires
-HTTPS, a password and a session cookie. Only trust the actual proxy: the admin
+`.env` values take priority and are marked as locked. By default remote admin
+requires HTTPS, a password and a session cookie. To lock the admin page to the
+server itself, set `ADMIN_LOCAL_ONLY=true`; the one-time links then work only
+through the `127.0.0.1` address, for example over an SSH tunnel. Only trust the actual proxy: the admin
 route relies on Express's trusted-proxy configuration for HTTPS/client-IP checks.
 
 Shared provider credentials are resolved internally and are not exposed in

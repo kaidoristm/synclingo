@@ -91,7 +91,7 @@ test("admin starts locked, blocks cross-origin setup and creates a hashed passwo
         cookie: remoteSession.response.headers.get("set-cookie").split(";")[0], "x-csrf-token": remoteSession.data.csrfToken
     } });
     assert.equal(remoteSetup.response.status, 403);
-    assert.match(remoteSetup.data.error, /First setup/);
+    assert.match(remoteSetup.data.error, /one-time setup link/);
     assert.match(remoteSession.response.headers.get("set-cookie"), /__Host-synclingo-admin=.*Secure/);
     assert.equal((await api("session", { headers: { "x-forwarded-for": "192.168.50.104" }, authenticated: false })).response.status, 426);
     const initial = await api("session", { authenticated: false }); remember(initial);

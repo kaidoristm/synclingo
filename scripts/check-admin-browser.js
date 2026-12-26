@@ -15,6 +15,7 @@ process.env.REQUIRE_HTTPS = "true";
 process.env.ENABLE_V3_PLUS = "true";
 process.env.ADMIN_LOCAL_ONLY = "true";
 const { webApp } = require("../addon");
+const { issueOneTimeCode } = require("../admin");
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser, server, socket;
 async function main() {
@@ -104,8 +105,16 @@ async function main() {
     await evaluate("document.getElementById('logout').click()");
     await until("!document.getElementById('authPanel').classList.contains('hidden')");
     assert.equal(await evaluate("document.getElementById('authTitle').textContent"), "Admin sign-in");
+    const resetCode = issueOneTimeCode(process.env.CACHE_DIRECTORY, "reset");
+    await command("Page.navigate", { url: `${origin}/admin#code=${resetCode}` });
+    await until("document.getElementById('authTitle').textContent === 'Choose a new admin password'");
+    assert.equal(await evaluate("location.hash"), "", "the one-time code is removed from the address bar");
+    assert.equal(await evaluate("document.getElementById('confirmPasswordField').classList.contains('hidden')"), false);
+    await evaluate("document.getElementById('adminPassword').value = 'replacement-browser-check-password'; document.getElementById('confirmPassword').value = 'replacement-browser-check-password'; document.getElementById('authForm').requestSubmit()");
+    await until("!document.getElementById('dashboard').classList.contains('hidden')");
+    assert.match(await evaluate("document.getElementById('adminMessage').textContent"), /New password saved/);
     assert.deepEqual(exceptions, []);
-    console.log(JSON.stringify({ result: "Browser checks passed: local setup, login, saving, masked credentials, desktop/mobile layout and logout.", desktop, mobile }));
+    console.log(JSON.stringify({ result: "Browser checks passed: local setup, login, saving, masked credentials, desktop/mobile layout, logout and one-time reset link.", desktop, mobile }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
     socket?.close(); browser?.kill();

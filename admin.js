@@ -10,6 +10,7 @@ const scrypt = promisify(crypto.scrypt);
 const SESSION_MS = 2 * 60 * 60 * 1000;
 const IDLE_MS = 30 * 60 * 1000;
 const PASSWORD_OPTIONS = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+const ONE_TIME_CODE_MS = 60 * 60 * 1000;
 
 function equal(a, b) {
     const left = Buffer.from(String(a || ""));
@@ -34,21 +35,67 @@ async function passwordRecord(password) {
     const hash = await scrypt(password, salt, 64, PASSWORD_OPTIONS);
     return { version: 1, salt: salt.toString("base64url"), hash: hash.toString("base64url") };
 }
+function sha256(value) { return crypto.createHash("sha256").update(value).digest("base64url"); }
+function accountFilePath(cacheDirectory) { return path.join(cacheDirectory, ".admin-account.json"); }
+function oneTimeCodeFilePath(cacheDirectory) { return path.join(cacheDirectory, ".admin-one-time-code.json"); }
+// A one-time admin link lets the server owner create the first password, or
+// replace a forgotten one, from any HTTPS browser. Only a hash is stored, and
+// the code travels in the URL fragment, so it never reaches server or proxy logs.
+function issueOneTimeCode(cacheDirectory, purpose) {
+    if (!["setup", "reset"].includes(purpose)) throw new Error("Unknown one-time code purpose.");
+    const code = crypto.randomBytes(24).toString("base64url");
+    atomicWrite(oneTimeCodeFilePath(cacheDirectory), JSON.stringify({ version: 1, purpose, hash: sha256(code), expires: Date.now() + ONE_TIME_CODE_MS }));
+    return code;
+}
+function oneTimeLink(baseUrl, code) { return `${String(baseUrl).replace(/\/+$/, "")}/admin#code=${code}`; }
+function readAccount(cacheDirectory) {
+    try {
+        const record = JSON.parse(fs.readFileSync(accountFilePath(cacheDirectory), "utf8"));
+        if (record.version !== 1 || !/^[A-Za-z0-9_-]{22}$/.test(record.salt) || !/^[A-Za-z0-9_-]{86}$/.test(record.hash)) throw new Error("Invalid admin credential file.");
+        return record;
+    } catch (error) { if (error.code !== "ENOENT") throw error; return null; }
+}
 async function checkPassword(password, record) {
     if (typeof password !== "string" || password.length > 128 || !record) return false;
     const hash = await scrypt(password, Buffer.from(record.salt, "base64url"), 64, PASSWORD_OPTIONS);
     return equal(hash.toString("base64url"), record.hash);
 }
 
-function createAdminRouter({ store, publicDirectory, version, languages, storageStats, maintenance, clearIncomplete, exportConfigurations, importConfigurations, providerTest }) {
+function createAdminRouter({ store, publicDirectory, version, languages, storageStats, maintenance, clearIncomplete, exportConfigurations, importConfigurations, providerTest, announceSetup = false }) {
     const router = express.Router();
-    const accountFile = path.join(store.cacheDirectory, ".admin-account.json");
-    let account = null;
-    try {
-        account = JSON.parse(fs.readFileSync(accountFile, "utf8"));
-        if (account.version !== 1 || !/^[A-Za-z0-9_-]{22}$/.test(account.salt) || !/^[A-Za-z0-9_-]{86}$/.test(account.hash)) throw new Error("Invalid admin credential file.");
-    } catch (error) { if (error.code !== "ENOENT") throw error; }
+    const accountFile = accountFilePath(store.cacheDirectory);
+    const codeFile = oneTimeCodeFilePath(store.cacheDirectory);
+    let account = readAccount(store.cacheDirectory);
     const sessions = new Map(), attempts = new Map(), events = [];
+    if (!account && announceSetup) {
+        const code = issueOneTimeCode(store.cacheDirectory, "setup");
+        const publicUrl = store.active.PUBLIC_ADDON_BASE_URL;
+        console.log("");
+        console.log(`No admin account yet. Create it within ${ONE_TIME_CODE_MS / 60000} minutes by opening:`);
+        if (publicUrl) console.log(`  ${oneTimeLink(publicUrl, code)}`);
+        console.log(`  ${oneTimeLink(`http://127.0.0.1:${store.active.PORT}`, code)}  (on this machine)`);
+        if (store.active.ADMIN_LOCAL_ONLY) console.log("  ADMIN_LOCAL_ONLY is enabled, so only the link for this machine works.");
+        console.log("Run \"npm run admin:reset\" on the server for a new link.");
+        console.log("");
+    }
+    // The password can be changed by the CLI while the server runs. Pick up the
+    // new file and revoke sessions created with the old password.
+    function refreshAccount() {
+        const current = readAccount(store.cacheDirectory);
+        if (current?.hash !== account?.hash) {
+            account = current;
+            sessions.clear();
+        }
+    }
+    function consumeOneTimeCode(code, purpose) {
+        if (typeof code !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(code)) return false;
+        let record;
+        try { record = JSON.parse(fs.readFileSync(codeFile, "utf8")); } catch { return false; }
+        if (record?.version !== 1 || record.purpose !== purpose || !(record.expires > Date.now()) || !equal(sha256(code), record.hash)) return false;
+        // Deleting the file is what makes the code single-use.
+        try { fs.unlinkSync(codeFile); } catch { return false; }
+        return true;
+    }
     let authenticationBusy = false, maintenanceBusy = false;
     function event(message) {
         events.unshift({ time: new Date().toISOString(), message });
@@ -111,6 +158,7 @@ function createAdminRouter({ store, publicDirectory, version, languages, storage
         if (!request.secure && !directLocal(request)) return response.status(426).json({ error: "Use HTTPS or open the admin page directly on localhost." });
         if (request.get("sec-fetch-site") === "cross-site") return response.status(403).json({ error: "Cross-site admin requests are blocked." });
         prune();
+        try { refreshAccount(); } catch { return response.status(500).json({ error: "The admin credential file could not be read." }); }
         request.adminSession = session(request);
         next();
     });
@@ -134,16 +182,41 @@ function createAdminRouter({ store, publicDirectory, version, languages, storage
         const csrfToken = request.adminSession?.csrfToken || createSession(request, response, false);
         response.json({ authenticated: Boolean(request.adminSession?.authenticated), setupRequired: !account, setupAllowed: !account && directLocal(request), csrfToken });
     });
-    router.post("/api/setup", throttle, async (request, response) => {
-        if (account) return response.status(409).json({ error: "An admin account already exists. Sign in instead." });
-        if (!directLocal(request)) return response.status(403).json({ error: "First setup is available only directly on localhost." });
+    router.post("/api/reset", throttle, async (request, response) => {
+        if (!account) return response.status(409).json({ error: "No admin account exists yet. Create one instead." });
         if (authenticationBusy) return response.status(409).json({ error: "Another sign-in is in progress." });
         authenticationBusy = true;
         try {
-            const record = await passwordRecord(request.body?.password);
+            validPassword(request.body?.password);
+            if (!consumeOneTimeCode(request.body?.code, "reset")) {
+                event("Admin password reset with an invalid link was refused.");
+                return response.status(403).json({ error: "This reset link is invalid, expired or already used. Run npm run admin:reset on the server for a new one." });
+            }
+            const record = await passwordRecord(request.body.password);
+            atomicWrite(accountFile, JSON.stringify(record));
+            account = record;
+            sessions.clear();
+            attempts.delete(`ip:${request.ip}`);
+            event("Admin password reset with a one-time link; other sessions revoked.");
+            response.json({ authenticated: true, csrfToken: createSession(request, response, true) });
+        } catch (error) { response.status(400).json({ error: error.message }); }
+        finally { authenticationBusy = false; }
+    });
+    router.post("/api/setup", throttle, async (request, response) => {
+        if (account) return response.status(409).json({ error: "An admin account already exists. Sign in instead." });
+        if (authenticationBusy) return response.status(409).json({ error: "Another sign-in is in progress." });
+        authenticationBusy = true;
+        try {
+            validPassword(request.body?.password);
+            if (!directLocal(request) && !consumeOneTimeCode(request.body?.code, "setup")) {
+                return response.status(403).json({ error: "Open the one-time setup link printed in the server log, or open this page directly on the server. Run npm run admin:reset on the server for a new link." });
+            }
+            const record = await passwordRecord(request.body.password);
             // Exclusive creation also protects two separate processes racing setup.
             fs.writeFileSync(accountFile, JSON.stringify(record), { mode: 0o600, flag: "wx" });
             account = record;
+            // A setup link printed at startup is no longer needed.
+            try { fs.unlinkSync(codeFile); } catch {}
             attempts.delete(`ip:${request.ip}`);
             event("Admin account created.");
             response.status(201).json({ authenticated: true, csrfToken: createSession(request, response, true) });
@@ -255,4 +328,4 @@ function createAdminRouter({ store, publicDirectory, version, languages, storage
     return router;
 }
 
-module.exports = { createAdminRouter, directLocal, passwordRecord, checkPassword };
+module.exports = { createAdminRouter, directLocal, passwordRecord, checkPassword, readAccount, accountFilePath, issueOneTimeCode, oneTimeLink, ONE_TIME_CODE_MS };

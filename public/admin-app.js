@@ -1,7 +1,22 @@
 (() => {
     "use strict";
     const byId = id => document.getElementById(id);
-    let csrfToken = "", setup = false, settingsData = null, messageTimer = 0;
+    let csrfToken = "", mode = "login", settingsData = null, messageTimer = 0;
+    // A one-time setup/reset link carries its code in the URL fragment, which
+    // browsers never send to the server. Take it and clear it from the address bar.
+    let oneTimeCode = "";
+    function takeCodeFromAddress() {
+        const codeMatch = /(?:^#|&)code=([A-Za-z0-9_-]{32})(?:&|$)/.exec(window.location.hash);
+        if (!codeMatch) return false;
+        oneTimeCode = codeMatch[1];
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        return true;
+    }
+    takeCodeFromAddress();
+    // Pasting a link into an already open admin tab only changes the fragment.
+    window.addEventListener("hashchange", () => {
+        if (takeCodeFromAddress()) loadSession().catch(error => message(error.message, "error"));
+    });
     const controls = new Map();
     function message(text, kind = "") {
         const target = byId("adminMessage");
@@ -156,16 +171,22 @@
         byId("dashboard").classList.add("hidden");
         byId("logout").classList.add("hidden");
         if (data.authenticated) { await loadDashboard(); message("Server administration is ready."); return; }
-        setup = data.setupRequired;
+        mode = data.setupRequired ? "setup" : oneTimeCode ? "reset" : "login";
+        const choosing = mode !== "login";
         byId("authPanel").classList.remove("hidden");
-        byId("authTitle").textContent = setup ? "Create your admin password" : "Admin sign-in";
-        byId("authHelp").textContent = setup ? "Use at least 12 characters. This password protects server administration." : "Enter the server owner's admin password.";
-        byId("adminPassword").autocomplete = setup ? "new-password" : "current-password";
-        byId("confirmPasswordField").classList.toggle("hidden", !setup);
-        byId("confirmPassword").required = setup;
-        byId("authButton").textContent = setup ? "Create admin account" : "Sign in";
-        byId("authButton").disabled = setup && !data.setupAllowed;
-        message(setup && !data.setupAllowed ? "Open http://127.0.0.1:7000/admin directly on the server to create the first admin account. Use the configured port if different." : setup ? "First-time setup is available on this localhost connection." : "Sign in to manage this server.");
+        byId("authTitle").textContent = mode === "setup" ? "Create your admin password" : mode === "reset" ? "Choose a new admin password" : "Admin sign-in";
+        byId("authHelp").textContent = choosing ? "Use at least 12 characters. This password protects server administration." : "Enter the server owner's admin password.";
+        byId("adminPassword").autocomplete = choosing ? "new-password" : "current-password";
+        byId("confirmPasswordField").classList.toggle("hidden", !choosing);
+        byId("confirmPassword").required = choosing;
+        byId("authButton").textContent = mode === "setup" ? "Create admin account" : mode === "reset" ? "Save new password" : "Sign in";
+        const setupBlocked = mode === "setup" && !data.setupAllowed && !oneTimeCode;
+        byId("authButton").disabled = setupBlocked;
+        message(setupBlocked
+            ? "Open the one-time setup link from the server log, or run npm run admin:reset on the server for a new link."
+            : mode === "setup" ? "Choose the admin password for this server."
+            : mode === "reset" ? "This one-time link lets you replace the admin password."
+            : "Sign in to manage this server.");
     }
     async function busy(button, action) {
         button.disabled = true;
@@ -175,9 +196,12 @@
     byId("authForm").addEventListener("submit", event => {
         event.preventDefault();
         busy(byId("authButton"), async () => {
-            if (setup && byId("adminPassword").value !== byId("confirmPassword").value) throw new Error("The passwords do not match.");
-            await request(setup ? "setup" : "login", "POST", { password: byId("adminPassword").value });
-            byId("authForm").reset(); await loadDashboard(); message("Signed in. Your server is ready to configure.", "success");
+            if (mode !== "login" && byId("adminPassword").value !== byId("confirmPassword").value) throw new Error("The passwords do not match.");
+            const body = { password: byId("adminPassword").value };
+            if (mode !== "login" && oneTimeCode) body.code = oneTimeCode;
+            await request(mode, "POST", body);
+            oneTimeCode = "";
+            byId("authForm").reset(); await loadDashboard(); message(mode === "reset" ? "New password saved. You are signed in." : "Signed in. Your server is ready to configure.", "success");
         });
     });
     byId("logout").addEventListener("click", () => busy(byId("logout"), async () => { await request("logout", "POST", {}); controls.clear(); byId("settingsSections").replaceChildren(); byId("passwordForm").reset(); await loadSession(); }));

@@ -18,11 +18,35 @@ npm start
 In Windows PowerShell, use `npm.cmd` instead of `npm` if execution policy blocks
 the npm PowerShell script.
 
-Open **http://127.0.0.1:7000/admin** on the server. Create an admin password with
-at least 12 characters. First setup is restricted to a direct localhost
-connection. A tunnel or remote browser cannot claim the initial account.
-For a remote server, forward its port to localhost over SSH or run
-`npm run admin:password` in the server terminal before starting SyncLingo.
+## Open the admin page
+
+On first start, SyncLingo prints a one-time setup link in its log:
+
+```text
+No admin account yet. Create it within 60 minutes by opening:
+  https://synclingo.example.com/admin#code=…
+  http://127.0.0.1:7000/admin#code=…  (on this machine)
+```
+
+Open either link and choose an admin password with at least 12 characters.
+On a service, read the log with `journalctl -u synclingo` (systemd) or
+`docker logs <container>`. A remote browser needs HTTPS. The link works once and
+expires after 60 minutes; run `npm run admin:reset` on the server for a new one.
+Opening **http://127.0.0.1:7000/admin** directly on the server also works
+without a link.
+
+After setup, sign in at `/admin` with the password. **Forgot it?** Run
+`npm run admin:reset` on the server and open the one-time link it prints to
+choose a new password. SyncLingo can keep running; other admin sessions are
+signed out. With the provided systemd unit, run it as root so it can read
+`/etc/synclingo/synclingo.env`:
+
+```sh
+cd /opt/synclingo && sudo npm run admin:reset
+```
+
+Both admin commands read that file automatically. For a settings file
+elsewhere, add `-- --env-file /path/to/file`.
 
 The admin page lets the owner set hosting URLs, default translation settings,
 shared Gemini/subtitle-provider keys, storage retention and request limits. It
@@ -80,14 +104,10 @@ undone without a backup. The admin page also provides a separate action to
 remove unfinished translation progress immediately while protecting active jobs
 and completed subtitles.
 
-To recover a forgotten admin password, stop SyncLingo and run:
-
-```sh
-npm run admin:password
-```
-
-Enter the new password in the server terminal, then start SyncLingo again.
-Admin sessions expire after 30 minutes idle or two hours total and are revoked
+To recover a forgotten admin password, use `npm run admin:reset` as described
+above. To type a new password in the server terminal instead, run
+`npm run admin:password`; the running server picks it up and signs out other
+admin sessions. Admin sessions expire after 30 minutes idle or two hours total and are revoked
 on restart. Authentication is rate limited and protected against cross-site
 requests. Admin activity contains no API keys or private configuration URLs;
 translation logs remain in the console.
@@ -108,6 +128,6 @@ notes; [PRIVACY.md](PRIVACY.md) describes user data handling.
 Available under the [MIT License](LICENSE).
 
 SyncLingo was designed, directed and tested by its maintainer, with
-implementation developed collaboratively using OpenAI Codex.
+implementation developed collaboratively using OpenAI Codex and Claude Code.
 
 Optional support: [Ko-fi](https://ko-fi.com/kaidor).
