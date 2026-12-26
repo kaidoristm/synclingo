@@ -37,7 +37,7 @@ const REQUIRE_HTTPS = /^(1|true|yes)$/i.test(
     safeText(process.env.REQUIRE_HTTPS)
 );
 const TRUST_PROXY = safeText(process.env.TRUST_PROXY || "loopback").trim();
-const APP_VERSION = "0.8.9";
+const APP_VERSION = "0.8.10";
 const OFFICIAL_V3_ROOT =
     process.env.OPENSUBTITLES_V3_URL || "https://opensubtitles-v3.strem.io";
 
@@ -3795,7 +3795,7 @@ async function callGemini(items, sourceLang, options = {}) {
         "Do not return explanations, Markdown or anything outside the JSON array.",
         "Input JSON:",
         JSON.stringify(sourceCues)
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
 
     const wholeSubtitle = options.wholeSubtitle === true;
     const timeoutMs = geminiTimeoutForCueCount(items.length, wholeSubtitle);
@@ -3998,6 +3998,15 @@ async function callGemini(items, sourceLang, options = {}) {
 
                 // Malformed structured output: retry SAME model once. This is
                 // usually cheaper than immediately consuming another model's quota.
+                if (malformedJson && options.splitOnMalformed) {
+                    // A large batch is more likely to come back with shifted
+                    // markers. Splitting it is cheaper than resending it whole.
+                    const splitError = new Error(error.message);
+                    splitError.code = "SPLIT_BATCH";
+                    splitError.cause = error;
+                    throw splitError;
+                }
+
                 if (malformedJson) {
                     roundHadNonTransientFailure = true;
                     malformedAttempts++;
@@ -4049,6 +4058,39 @@ async function callGemini(items, sourceLang, options = {}) {
     }
 
     throw lastError || new Error("All Gemini models failed.");
+}
+
+const MIN_SPLIT_BATCH_CUES = 40;
+
+// Translate one batch. When Gemini returns a broken cue mapping for a large
+// batch, split it in half and translate each half separately instead of
+// resending the whole batch. Small batches keep the normal retry behaviour.
+async function translateCueBatch(items, sourceLang, options = {}, onTranslated = null) {
+    const splitOnMalformed = items.length >= MIN_SPLIT_BATCH_CUES;
+    try {
+        const translated = await callGemini(items, sourceLang, {
+            ...options,
+            splitOnMalformed
+        });
+        if (onTranslated) await onTranslated(translated);
+        return translated;
+    } catch (error) {
+        if (error?.code !== "SPLIT_BATCH") throw error;
+    }
+
+    const middle = Math.ceil(items.length / 2);
+    console.log(
+        `Splitting ${items.length}-cue batch into ${middle} + ` +
+        `${items.length - middle} cues after malformed output...`
+    );
+    const halfOptions = { ...options, wholeSubtitle: false };
+    const first = await translateCueBatch(
+        items.slice(0, middle), sourceLang, halfOptions, onTranslated
+    );
+    const second = await translateCueBatch(
+        items.slice(middle), sourceLang, halfOptions, onTranslated
+    );
+    return [...first, ...second];
 }
 
 function subtitleArchiveEntryScore(entryName, expectedName) {
@@ -4105,7 +4147,15 @@ function subtitleBytesToText(bytes, expectedName = "") {
                 `Subtitle archive entry exceeds ${MAX_SUBTITLE_TEXT_BYTES / 1024 / 1024} MB limit.`
             );
         }
-        text = entries[0].getData().toString("utf8");
+        // The header size is supplied by the archive itself; check the real
+        // extracted size as well.
+        const extracted = entries[0].getData();
+        if (extracted.length > MAX_SUBTITLE_TEXT_BYTES) {
+            throw new Error(
+                `Subtitle archive entry exceeds ${MAX_SUBTITLE_TEXT_BYTES / 1024 / 1024} MB limit.`
+            );
+        }
+        text = extracted.toString("utf8");
         console.log(`Extracted subtitle archive entry: ${entries[0].entryName}`);
     } else {
         text = bytes.toString("utf8");
@@ -4123,26 +4173,71 @@ function subtitleBytesToText(bytes, expectedName = "") {
     return text;
 }
 
+function joinSharedSubtitleDownload(download, signal) {
+    download.waiters++;
+    let left = false;
+    const leave = () => {
+        if (left) return;
+        left = true;
+        download.waiters--;
+        if (download.waiters === 0 && !download.settled) {
+            download.controller.abort();
+        }
+    };
+    return waitForPromiseWithSignal(download.promise, signal).finally(leave);
+}
+
+// Enforce the size limit while reading, so a response without (or with a
+// false) Content-Length cannot be buffered in memory beyond the limit.
+async function readResponseBytesWithLimit(response, maxBytes) {
+    if (!response.body) return Buffer.alloc(0);
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new Error(
+                `Subtitle response exceeds ${maxBytes / 1024 / 1024} MB limit.`
+            );
+        }
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+    }
+    return Buffer.concat(chunks, total);
+}
+
 async function downloadSubtitleText(sourceUrl, externalSignal = null, expectedName = "") {
     const sourceCacheKey = `${sourceUrl}\n${normalizedReleaseCore(expectedName)}`;
     if (subtitleSourceTextCache.has(sourceCacheKey)) {
         return subtitleSourceTextCache.get(sourceCacheKey);
     }
 
-    if (subtitleSourceTextInFlight.has(sourceCacheKey)) {
+    const existingDownload = subtitleSourceTextInFlight.get(sourceCacheKey);
+    if (existingDownload) {
         console.log("Reusing in-flight subtitle download.");
-        return waitForPromiseWithSignal(
-            subtitleSourceTextInFlight.get(sourceCacheKey),
-            externalSignal
-        );
+        return joinSharedSubtitleDownload(existingDownload, externalSignal);
     }
 
-    const promise = (async () => {
+    // The download is shared by every request for the same source, so it has
+    // its own cancellation signal. It is aborted only when every waiting
+    // request has been cancelled, not when the first requester goes away.
+    const download = {
+        controller: new AbortController(),
+        waiters: 0,
+        settled: false,
+        promise: null
+    };
+    const sharedSignal = download.controller.signal;
+
+    download.promise = (async () => {
         let lastError = null;
 
         for (let attempt = 1; attempt <= SUBTITLE_DOWNLOAD_MAX_ATTEMPTS; attempt++) {
             const request = linkedAbortSignal(
-                externalSignal,
+                sharedSignal,
                 runtimeConfiguration().subtitleDownloadTimeoutMs
             );
 
@@ -4181,7 +4276,10 @@ async function downloadSubtitleText(sourceUrl, externalSignal = null, expectedNa
                 }
 
                 const text = subtitleBytesToText(
-                    Buffer.from(await response.arrayBuffer()),
+                    await readResponseBytesWithLimit(
+                        response,
+                        MAX_SUBTITLE_DOWNLOAD_BYTES
+                    ),
                     expectedName
                 );
                 subtitleSourceTextCache.set(sourceCacheKey, text);
@@ -4195,7 +4293,7 @@ async function downloadSubtitleText(sourceUrl, externalSignal = null, expectedNa
                 }
                 return text;
             } catch (error) {
-                if (externalSignal?.aborted) throw backgroundCancellationError();
+                if (sharedSignal.aborted) throw backgroundCancellationError();
                 lastError = error;
 
                 const retryable =
@@ -4224,7 +4322,7 @@ async function downloadSubtitleText(sourceUrl, externalSignal = null, expectedNa
                     `failed (attempt ${attempt}/${SUBTITLE_DOWNLOAD_MAX_ATTEMPTS}); ` +
                     `retrying in ${(waitMs / 1000).toFixed(1)}s...`
                 );
-                await sleepWithSignal(waitMs, externalSignal);
+                await sleepWithSignal(waitMs, sharedSignal);
             } finally {
                 request.cleanup();
             }
@@ -4233,14 +4331,18 @@ async function downloadSubtitleText(sourceUrl, externalSignal = null, expectedNa
         throw lastError || new Error("Subtitle download failed.");
     })();
 
-    subtitleSourceTextInFlight.set(sourceCacheKey, promise);
-    try {
-        return await promise;
-    } finally {
-        if (subtitleSourceTextInFlight.get(sourceCacheKey) === promise) {
+    // Every waiter may leave before the download settles; never let the
+    // abandoned promise surface as an unhandled rejection.
+    download.promise.catch(() => {});
+    download.promise.finally(() => {
+        download.settled = true;
+        if (subtitleSourceTextInFlight.get(sourceCacheKey) === download) {
             subtitleSourceTextInFlight.delete(sourceCacheKey);
         }
-    }
+    }).catch(() => {});
+
+    subtitleSourceTextInFlight.set(sourceCacheKey, download);
+    return joinSharedSubtitleDownload(download, externalSignal);
 }
 
 async function writeTextFileAtomic(targetFile, text) {
@@ -4422,7 +4524,9 @@ async function translatePayload(payload, options = {}) {
                         missing
                     );
                 }
-                const translated = await callGemini(
+                // Save progress after every successful request, including
+                // each half of a split batch.
+                await translateCueBatch(
                     missing.map(cue => ({ i: cue.i, text: cue.text })),
                     payload.sourceLang,
                     {
@@ -4431,20 +4535,21 @@ async function translatePayload(payload, options = {}) {
                             missing.length === document.cues.length,
                         sourceName: payload.sourceName,
                         signal: controller.signal
+                    },
+                    async translated => {
+                        assertStillCurrent();
+                        for (const item of translated) {
+                            translatedByIndex.set(item.i, item.text);
+                        }
+                        await fsp.writeFile(
+                            progressFile,
+                            JSON.stringify(Object.fromEntries(translatedByIndex), null, 2),
+                            "utf8"
+                        );
                     }
                 );
 
                 assertStillCurrent();
-
-                for (const item of translated) {
-                    translatedByIndex.set(item.i, item.text);
-                }
-
-                await fsp.writeFile(
-                    progressFile,
-                    JSON.stringify(Object.fromEntries(translatedByIndex), null, 2),
-                    "utf8"
-                );
             }
 
             const elapsed = ((Date.now() - batchStarted) / 1000).toFixed(1);
@@ -5935,5 +6040,8 @@ module.exports = {
     normalizedRuntimeConfiguration,
     configuredManifest,
     loadRuntimeConfiguration,
-    renderVttAsSrt
+    renderVttAsSrt,
+    downloadSubtitleText,
+    subtitleBytesToText,
+    translateCueBatch
 };

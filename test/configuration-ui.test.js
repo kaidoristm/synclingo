@@ -79,7 +79,7 @@ test("serves the configuration UI and public assets", async () => {
     assert.match(privacyHtml, /data-configuration-back/);
     assert.match(privacyHtml, /src="\/privacy\.js\?v=/);
 
-    const privacyScriptResponse = await fetch(`${baseUrl}/privacy.js?v=0.8.9`);
+    const privacyScriptResponse = await fetch(`${baseUrl}/privacy.js?v=0.8.10`);
     assert.equal(privacyScriptResponse.status, 200);
     assert.match(privacyScriptResponse.headers.get("cache-control"), /no-store/);
     const privacyScript = await privacyScriptResponse.text();
@@ -124,7 +124,7 @@ test("bare and configured manifests pass the Stremio linter", () => {
 test("publishes language and matching options", async () => {
     const { response, body } = await jsonResponse(`${baseUrl}/api/options`);
     assert.equal(response.status, 200);
-    assert.equal(body.version, "0.8.9");
+    assert.equal(body.version, "0.8.10");
     assert.equal(body.defaults.targetLanguage, "eng");
     assert.ok(body.targetLanguages.some(language => language.code === "ger"));
     assert.equal(body.sourceLanguages, undefined);

@@ -1,4 +1,4 @@
-SyncLingo v0.8.9
+SyncLingo v0.8.10
 
 SELF-HOSTING AND ADMINISTRATION
 Start with README.md for installation and /admin setup. The optional .env file

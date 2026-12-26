@@ -1,6 +1,6 @@
 {
   "name": "synclingo",
-  "version": "0.8.9",
+  "version": "0.8.10",
   "private": true,
   "license": "MIT",
   "description": "Release-aware multilingual subtitle translation for Stremio",
