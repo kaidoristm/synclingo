@@ -3550,8 +3550,11 @@ async function enrichWithTimingFingerprints(subtitles, extra) {
         }
     }
 
+    // Every installation's downloads leave from this server's IP address, so
+    // the server setting is a ceiling for all of them, not only a default.
     const workerCount = Math.min(
         runtimeConfiguration().timingFingerprintDownloadConcurrency,
+        TIMING_FINGERPRINT_DOWNLOAD_CONCURRENCY,
         selected.length
     );
     await Promise.all(
@@ -5724,7 +5727,7 @@ webApp.get("/api/options", (request, response) => {
             translationTargetInputTokens: TRANSLATION_TARGET_INPUT_TOKENS,
             translationMaxCuesPerBatch: TRANSLATION_MAX_CUES_PER_BATCH,
             timingFingerprintCandidateLimit: 8,
-            timingFingerprintDownloadConcurrency: 2,
+            timingFingerprintDownloadConcurrency: TIMING_FINGERPRINT_DOWNLOAD_CONCURRENCY,
             optionalProviderTimeoutSeconds: 12,
             subtitleDownloadTimeoutSeconds: 20,
             geminiBatchTimeoutSeconds: 30,
@@ -6045,5 +6048,8 @@ module.exports = {
     renderVttAsSrt,
     downloadSubtitleText,
     subtitleBytesToText,
-    translateCueBatch
+    translateCueBatch,
+    enrichWithTimingFingerprints,
+    withRuntimeConfiguration: (configuration, work) =>
+        runtimeConfigurationStorage.run(configuration, work)
 };

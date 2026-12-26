@@ -5,6 +5,12 @@ them into the user's chosen language with Gemini, preserving source timings.
 SRT is the default output. Matching improves the chance of synchronization;
 it cannot guarantee sync when providers do not have a suitable source.
 
+> **Try it:** a public test instance runs at
+> **https://synclingo.otabyte.com/configure**. It is best effort and may be
+> slow, limited or reset at any time. You need your own Gemini key (free from
+> Google AI Studio). For better matching, add your own free SubDL or SubSource
+> key on the same page. For regular use, please host your own copy.
+
 ![SyncLingo configuration page: choose the target language and install a private addon in Stremio](docs/screenshots/configure.png)
 
 <table>

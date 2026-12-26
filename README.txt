@@ -117,8 +117,13 @@ Timing fingerprint downloads run two at a time by default instead of all at
 once. Requests for the same subtitle URL share one in-flight download, and
 successful source text is kept in memory for translation. HTTP 429 and
 temporary server/network failures are retried up to three times with
-Retry-After-aware exponential backoff and jitter. To change fingerprint
-download concurrency, set TIMING_FINGERPRINT_DOWNLOAD_CONCURRENCY from 1 to 4.
+Retry-After-aware exponential backoff and jitter.
+
+Each installation can choose its download concurrency under Advanced. Because
+all downloads leave from the server's IP address, the server setting
+TIMING_FINGERPRINT_DOWNLOAD_CONCURRENCY (1 to 4, default 2) is also a ceiling
+for every installation and the default for new ones. On a shared or public
+server, set it to 1 to reduce HTTP 429 responses from subtitle providers.
 
 TWO-STAGE HASH BEHAVIOUR
 Stremio normally requests subtitles once before it has calculated the
