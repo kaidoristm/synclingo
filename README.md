@@ -5,6 +5,21 @@ them into the user's chosen language with Gemini, preserving source timings.
 SRT is the default output. Matching improves the chance of synchronization;
 it cannot guarantee sync when providers do not have a suitable source.
 
+![SyncLingo configuration page: choose the target language and install a private addon in Stremio](docs/screenshots/configure.png)
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshots/configure-translation.png" alt="Translation AI settings: a shared Gemini key provided by the server and the model fallback order"></td>
+    <td width="34%"><img src="docs/screenshots/configure-mobile.png" alt="The configuration page on a phone"></td>
+  </tr>
+  <tr>
+    <td>Translation settings, with a Gemini key shared by the server</td>
+    <td>On a phone</td>
+  </tr>
+</table>
+
+![SyncLingo server administration: status overview and hosting settings](docs/screenshots/admin.png)
+
 ## Run locally
 
 Install a supported Node.js LTS release (Node.js 20.12 or newer is required),

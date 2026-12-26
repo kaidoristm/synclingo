@@ -205,7 +205,9 @@
         updateProviderStates();
     }
 
-    function applyDefaults() {
+    // The button passes its click event; loading the page passes nothing, so
+    // first-time visitors do not see a "restored" message they never asked for.
+    function applyDefaults(announce = false) {
         const defaults = options.defaults;
         setInput("targetLanguage", defaults.targetLanguage);
         setInput("translationInstructions", defaults.translationInstructions);
@@ -225,7 +227,7 @@
             input.checked = defaults.geminiModels.includes(input.value);
         });
         updateSummary();
-        showToast("Recommended defaults restored");
+        if (announce) showToast("Recommended defaults restored");
     }
 
     function showInstallResult(install) {
