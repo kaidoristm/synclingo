@@ -130,6 +130,41 @@ test("a password written by the CLI applies without restarting the server", asyn
     assert.equal((await fresh.api("login", { method: "POST", body: { password: cliPassword } })).status, 200);
 });
 
+// Raw request, so browser-only Sec-Fetch-* headers can be sent exactly.
+function rawRequest(route, { method = "GET", headers = {}, body } = {}) {
+    return new Promise((resolve, reject) => {
+        const request = http.request(`${baseUrl}${route}`, { method, headers }, response => {
+            let text = "";
+            response.setEncoding("utf8");
+            response.on("data", chunk => { text += chunk; });
+            response.on("end", () => resolve({ status: response.statusCode, type: response.headers["content-type"] || "", text }));
+        });
+        request.on("error", reject);
+        request.end(body);
+    });
+}
+
+test("the admin page opens from another site, but nothing else does", async () => {
+    const navigate = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+    // A link in webmail or chat, or the return from Cloudflare Access.
+    for (const route of ["/admin", "/admin/"]) {
+        const page = await rawRequest(route, { headers: navigate });
+        assert.equal(page.status, 200, route);
+        assert.match(page.type, /text\/html/);
+    }
+    // Anything that is not the page itself stays blocked from other sites.
+    assert.equal((await rawRequest("/admin/api/session", { headers: navigate })).status, 403);
+    assert.equal((await rawRequest("/admin/assets/admin-app.js", { headers: navigate })).status, 403);
+    assert.equal((await rawRequest("/admin/api/settings", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors" } })).status, 403);
+    assert.equal((await rawRequest("/admin", { headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" } })).status, 403);
+    const write = await rawRequest("/admin/api/login", {
+        method: "POST",
+        headers: { ...navigate, "content-type": "application/json", origin: "https://evil.example" },
+        body: JSON.stringify({ password: "anything at all here" })
+    });
+    assert.equal(write.status, 403);
+});
+
 test("admin:reset reads the service settings file and prints a working link", () => {
     const envFile = path.join(directory, "service.env");
     const cliCache = path.join(directory, "cli-cache");

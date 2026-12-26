@@ -156,7 +156,14 @@ function createAdminRouter({ store, publicDirectory, version, languages, storage
         response.set("Cache-Control", "no-store");
         if (store.active.ADMIN_LOCAL_ONLY && !directLocal(request)) return response.status(403).json({ error: "Admin access is restricted to direct localhost connections." });
         if (!request.secure && !directLocal(request)) return response.status(426).json({ error: "Use HTTPS or open the admin page directly on localhost." });
-        if (request.get("sec-fetch-site") === "cross-site") return response.status(403).json({ error: "Cross-site admin requests are blocked." });
+        // Opening the admin page from another site is harmless and common: a
+        // link in webmail or chat, or the return from a login in front of the
+        // page such as Cloudflare Access. The session cookie is SameSite=Strict,
+        // so it is not sent on that visit. Every other cross-site request,
+        // including API reads and all writes, stays blocked.
+        const pageVisit = ["GET", "HEAD"].includes(request.method) && request.path === "/" &&
+            request.get("sec-fetch-mode") === "navigate";
+        if (request.get("sec-fetch-site") === "cross-site" && !pageVisit) return response.status(403).json({ error: "Cross-site admin requests are blocked." });
         prune();
         try { refreshAccount(); } catch { return response.status(500).json({ error: "The admin credential file could not be read." }); }
         request.adminSession = session(request);
