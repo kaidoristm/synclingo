@@ -11,7 +11,7 @@ SyncLingo is available under the MIT License. See LICENSE for the complete
 terms.
 
 SyncLingo was designed, directed and tested by its maintainer, with
-implementation developed collaboratively using OpenAI Codex.
+implementation developed collaboratively using OpenAI Codex and Claude Code.
 
 PUBLIC HOSTING
 Production deployment, HTTPS, secret management, retention and rate-limit
