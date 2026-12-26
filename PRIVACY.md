@@ -68,6 +68,12 @@ subtitle cache files after 30 days without use. Cache size limits can remove
 older translations sooner. Incomplete translations expire after at most 24
 hours.
 
+Completed translations are shared between installations on the same server:
+a subtitle already translated into the same language is served to other users
+without calling Gemini again. Cached files contain only subtitle text, not who
+requested it. A fast result can show that someone used that subtitle before,
+but not who. Translations made with custom instructions are kept separate.
+
 Users can delete a configuration from its private configuration page. Deletion
 revokes its manifest and future translated-subtitle requests. Shared cached
 subtitle files and non-identifying aggregate release metadata may remain until

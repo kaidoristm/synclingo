@@ -325,10 +325,21 @@ The canonical translated VTT is checked before it is cached or converted to
 the configured delivery format:
   - source and rendered cue counts must be identical
   - every rendered cue must retain the source start/end timing line
-  - cache identity includes the source identity, target language, Gemini model
-    list, and translation prompt version
+  - cache identity includes the source identity, target language, translation
+    instructions and translation prompt version
   - the same source subtitle can be reused when Stremio first requests without
     a hash and later repeats with a hash, avoiding duplicate Gemini usage
+
+SHARED TRANSLATION CACHE
+Completed translations are shared by every installation on the server. When a
+user selects a subtitle that someone already translated into the same target
+language, the finished file is returned immediately without calling Gemini.
+Installations with custom translation instructions get their own entries, so
+their translations never reach other users. Batch sizes and the Gemini model
+order do not affect sharing. A translation that is still running belongs to the
+installation that started it, so another user switching streams cannot cancel
+it. Translations completed before the shared cache are moved into it the next
+time they are requested.
 
 SOURCE SELECTION SAFETY
 When no explicit movie-hash match exists, candidates are ranked using release

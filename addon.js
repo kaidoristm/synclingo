@@ -2930,6 +2930,31 @@ function translationCacheKey(payload) {
     );
 }
 
+// Completed translations are shared by every installation. Only what decides
+// the translated text is part of this identity: the exact source subtitle, the
+// target language, the translation instructions and the prompt version.
+// Installation, batch sizes and model order are left out, so users with the
+// default instructions reuse each other's finished work. Custom instructions
+// get their own entries, so they never reach other users.
+function sharedTranslationCacheKey(payload) {
+    const sourceId = safeText(payload.sourceId);
+    return sha256(
+        JSON.stringify({
+            scope: "shared-v1",
+            sourceIdentity: sourceId
+                ? `id:${sourceId}`
+                : `url:${safeText(payload.sourceUrl)}`,
+            sourceName: payload.sourceName,
+            sourceLang: payload.sourceLang,
+            target: targetLanguageCode(),
+            promptVersion: TRANSLATION_PROMPT_VERSION,
+            translationInstructions: sha256(
+                runtimeConfiguration().translationInstructions
+            )
+        })
+    );
+}
+
 function legacyTranslationCacheKey(payload) {
     return sha256(
         JSON.stringify({
@@ -4379,12 +4404,16 @@ async function translatePayload(payload, options = {}) {
         }
     }
 
-    const outputFile = path.join(CACHE_DIR, `${cacheKey}.vtt`);
+    // A running translation belongs to its installation (cacheKey), so one
+    // user switching streams never cancels another user's request. The
+    // finished file is shared by every installation.
+    const outputFile = path.join(CACHE_DIR, `${sharedTranslationCacheKey(payload)}.vtt`);
     const progressFile = path.join(CACHE_DIR, `${cacheKey}.progress.json`);
-    const legacyOutputFile = path.join(
-        CACHE_DIR,
-        `${legacyTranslationCacheKey(payload)}.vtt`
-    );
+    // Translations finished before the shared cache keep working.
+    const earlierOutputFiles = [
+        path.join(CACHE_DIR, `${cacheKey}.vtt`),
+        path.join(CACHE_DIR, `${legacyTranslationCacheKey(payload)}.vtt`)
+    ];
 
     // Join the active writer before touching its destination file. This avoids
     // reading a final VTT while another request is still committing it.
@@ -4404,13 +4433,14 @@ async function translatePayload(payload, options = {}) {
         return repairedVtt;
     }
 
-    if (legacyOutputFile !== outputFile && fs.existsSync(legacyOutputFile)) {
-        const legacyVtt = repairSubtitleMojibake(
-            await fsp.readFile(legacyOutputFile, "utf8")
+    for (const earlierOutputFile of earlierOutputFiles) {
+        if (earlierOutputFile === outputFile || !fs.existsSync(earlierOutputFile)) continue;
+        const earlierVtt = repairSubtitleMojibake(
+            await fsp.readFile(earlierOutputFile, "utf8")
         );
-        await writeTextFileAtomic(outputFile, legacyVtt);
-        console.log("Migrated completed translation from the previous cache identity.");
-        return legacyVtt;
+        await writeTextFileAtomic(outputFile, earlierVtt);
+        console.log("Moved a completed translation into the shared cache.");
+        return earlierVtt;
     }
 
     const controller = new AbortController();
@@ -6050,6 +6080,7 @@ module.exports = {
     subtitleBytesToText,
     translateCueBatch,
     enrichWithTimingFingerprints,
+    translatePayload,
     withRuntimeConfiguration: (configuration, work) =>
         runtimeConfigurationStorage.run(configuration, work)
 };
